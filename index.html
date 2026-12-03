@@ -760,6 +760,8 @@ function renderDayCount(){
   ['quick','moved','all'].forEach(m=>{const b=document.getElementById('dc-m-'+m);if(b)b.className='chip'+(m===dcMode?' on':'');});
   const prev=existingCount(date);
   document.getElementById('dc-notice').textContent=prev?('فيه جرد محفوظ النهاردة الساعة '+new Date(prev.ts).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})+' — لو حفظت تاني هيستبدله.'):'';
+  const actEl=document.getElementById('dc-actual');
+  if(prev&&prev.actual!=null&&(actEl.value||'').trim()==='')actEl.value=prev.actual;
   const list=dcItems();
   const el=document.getElementById('dc-rows');
   if(!list.length){el.innerHTML='<div class="empty">مفيش أصناف في القائمة دي. جرّب "كل الأصناف"، أو ضيف أزرار بيع سريع.</div>';renderDcSummary();return;}
@@ -785,6 +787,11 @@ function dcLines(){
   });
   return out;
 }
+function dcLinesMatch(rec,lines){
+  if(!rec)return false;
+  if(lines.length!==rec.lines.length)return false;
+  return lines.every(l=>{const r=rec.lines.find(x=>x.itemId===l.itemId);return r&&Math.abs(r.counted-l.counted)<1e-9;});
+}
 function renderDcSummary(){
   const lines=dcLines();
   lines.forEach(l=>{
@@ -795,18 +802,21 @@ function renderDcSummary(){
     else d.textContent='0';
   });
   const date=todayStr();
+  const saved=existingCount(date);
+  const useSaved=dcLinesMatch(saved,lines);
   const rec=db.sales.filter(s=>s.date===date&&s.src!=='count').reduce((t,s)=>t+s.qty*s.price,0);
-  const derived=lines.reduce((t,l)=>t+l.value,0);
+  const derived=useSaved?saved.lines.reduce((t,l)=>t+l.soldQty*(l.sell||0),0):lines.reduce((t,l)=>t+l.value,0);
   const exp=db.expenses.filter(e=>e.date===date).reduce((t,e)=>t+e.amount,0);
   const total=rec+derived;
   const afterExp=total-exp;
   document.getElementById('dc-summary').innerHTML=
     '<div class="total-row"><span>مبيعات مسجلة النهاردة</span><span>'+fmt(rec)+' ج</span></div>'+
-    '<div class="total-row"><span>مباع من فرق الجرد</span><span>'+fmt(derived)+' ج</span></div>'+
+    '<div class="total-row"><span>مباع من فرق الجرد'+(useSaved?' (محفوظ)':'')+'</span><span>'+fmt(derived)+' ج</span></div>'+
     '<div class="total-row"><span>إجمالي المبيعات</span><span>'+fmt(total)+' ج</span></div>'+
     '<div class="total-row"><span>مصاريف النهاردة</span><span>'+fmt(exp)+' ج</span></div>'+
     '<div class="total-row" style="font-size:16px"><span>المتوقع في الدرج</span><span>'+fmt(afterExp)+' ج</span></div>';
-  const actRaw=(document.getElementById('dc-actual').value||'').trim();
+  let actRaw=(document.getElementById('dc-actual').value||'').trim();
+  if(actRaw===''&&useSaved&&saved.actual!=null)actRaw=String(saved.actual);
   const dEl=document.getElementById('dc-diff');
   if(actRaw===''){dEl.innerHTML='';return;}
   const act=+actRaw||0;
