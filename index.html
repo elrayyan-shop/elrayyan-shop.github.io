@@ -777,11 +777,14 @@ function renderDayCount(){
 }
 function dcLines(){
   const out=[];
+  const saved=existingCount(todayStr());
   document.querySelectorAll('#dc-rows input.dci').forEach(inp=>{
     const it=db.items.find(i=>i.id===inp.dataset.id);if(!it)return;
     const raw=(inp.value||'').trim();if(raw==='')return;
     const counted=+raw||0;
-    const before=it.stock;
+    const sl=saved?saved.lines.find(x=>x.itemId===it.id):null;
+    let before=it.stock;
+    if(sl){before=sl.before==null?null:r3((it.stock==null?0:it.stock)+(sl.soldQty||0));}
     const soldQty=before==null?0:r3(before-counted);
     out.push({itemId:it.id,name:it.name,before,counted,soldQty,sell:it.sell||0,value:soldQty>0?r3(soldQty*(it.sell||0)):0});
   });
