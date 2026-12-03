@@ -66,6 +66,21 @@ table{width:100%;border-collapse:collapse;font-size:13px;}
 th,td{padding:8px 4px;text-align:right;border-bottom:1px solid var(--line);}
 th{color:var(--muted);font-weight:600;font-size:12px;}
 .note{font-size:12px;color:var(--muted);line-height:1.6;margin-top:8px;}
+nav button{font-size:10.5px;padding:7px 1px 9px;}
+nav button .ic{font-size:19px;}
+.qgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+.qbtn{background:#fff;border:1.5px solid #f0c9cf;border-radius:14px;padding:11px 8px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.06);min-height:76px;display:flex;flex-direction:column;justify-content:center;gap:3px;color:#1c1c22;}
+.qbtn:active{background:#ffe9ec;transform:scale(.97);}
+.qbtn .qn{font-size:13.5px;font-weight:700;line-height:1.25;}
+.qbtn .qp{font-size:13px;color:var(--red);font-weight:700;}
+.qbtn .qs{font-size:11px;color:var(--muted);}
+.dcrow{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid var(--line);}
+.dcrow .dn{flex:1;min-width:0;font-size:14px;font-weight:600;}
+.dcrow .dn small{display:block;color:var(--muted);font-size:11px;font-weight:400;margin-top:2px;}
+.dcrow input.dci{width:74px;flex:0 0 74px;padding:9px 6px;font-size:16px;text-align:center;border-radius:9px;}
+.dcrow .dv{width:86px;flex:0 0 86px;text-align:left;font-size:11.5px;color:var(--red);font-weight:700;line-height:1.3;}
+.chip{background:#f5f5f5;border-radius:20px;padding:8px 12px;font-size:12.5px;color:#333;border:1px solid #e6e6e6;}
+.chip.on{background:#ffe1e6;color:var(--red);border-color:#f3c6cd;font-weight:700;}
 </style>
 </head>
 <body>
@@ -96,7 +111,9 @@ th{color:var(--muted);font-weight:600;font-size:12px;}
   </div>
   <div class="card">
     <h2>⚡ إجراءات سريعة</h2>
-    <button class="btn" onclick="go('sale')">🧾 تسجيل بيع جديد</button>
+    <button class="btn" onclick="go('quick')">⚡ بيع سريع (دوسة واحدة)</button>
+    <button class="btn light" onclick="go('count')">📋 جرد آخر اليوم</button>
+    <button class="btn light" onclick="go('sale')">🧾 تسجيل بيع بتفاصيل</button>
     <button class="btn light" onclick="go('items')">📦 إضافة صنف جديد</button>
     <button class="btn light" onclick="go('pricelist')">📋 قائمة أسعار وعروض للواتساب</button>
     <button class="btn light" onclick="go('expenses')">💸 تسجيل مصروف</button>
@@ -126,6 +143,8 @@ th{color:var(--muted);font-weight:600;font-size:12px;}
       <div><label>القسم</label><select id="it-cat"></select></div>
       <div><label>الماركة (اختياري)</label><input id="it-brand" list="brandList" placeholder="مثال: أوكسي"><datalist id="brandList"></datalist></div>
     </div>
+    <label>المخزون الحالي (اختياري)</label>
+    <input id="it-stock" type="number" inputmode="decimal" min="0" step="any" placeholder="سيبه فاضي لو مش عايز تتابع مخزون الصنف ده">
     <button class="btn" id="it-save" onclick="saveItem()">حفظ الصنف</button>
     <button class="btn gray" id="it-cancel" style="display:none" onclick="resetItemForm()">إلغاء التعديل</button>
   </div>
@@ -251,12 +270,65 @@ th{color:var(--muted);font-weight:600;font-size:12px;}
 
 </main>
 
+<!-- ========== QUICK SALE ========== -->
+<section class="screen" id="scr-quick">
+  <div class="card">
+    <h2>⚡ بيع سريع</h2>
+    <div class="grid2">
+      <div class="stat"><div class="v" id="q-total">0</div><div class="l">مبيعات اليوم (جنيه)</div></div>
+      <div class="stat"><div class="v" id="q-count">0</div><div class="l">عدد البيعات</div></div>
+    </div>
+    <div class="note">دوسة واحدة على الصنف = بيعة واحدة بسعر البيع، والمخزون بينقص لوحده.</div>
+    <button class="btn gray" onclick="undoLastSale()">↩️ تراجع عن آخر بيعة</button>
+    <button class="btn light" id="q-editbtn" onclick="toggleQuickEdit()">✏️ اختيار أزرار الأصناف</button>
+    <button class="btn light" onclick="go('sale')">🧾 بيع بتفاصيل (كمية/سعر/تاريخ)</button>
+  </div>
+  <div class="card" id="q-editcard" style="display:none">
+    <h2>✏️ أزرار البيع السريع (<span id="q-chosen">0</span>/20)</h2>
+    <input id="q-search" placeholder="🔍 ابحث عن صنف..." oninput="renderQuickPick()">
+    <div id="q-pick"></div>
+  </div>
+  <div class="card">
+    <h2>🏪 أزرار البيع</h2>
+    <div id="q-grid" class="qgrid"></div>
+    <div class="note" id="q-hint"></div>
+  </div>
+</section>
+
+<!-- ========== DAY COUNT ========== -->
+<section class="screen" id="scr-count">
+  <div class="card">
+    <h2>📋 جرد آخر اليوم</h2>
+    <div class="note">اكتب المتبقي اللي عدّيته في المحل لكل صنف. التطبيق يحسب المباع من فرق المخزون ويضيفه للمبيعات، وبعدين يقارن المتوقع في الدرج بالفعلي.</div>
+    <div class="row" style="margin-top:10px">
+      <button class="chip" id="dc-m-quick" onclick="setDcMode('quick')">أزرار البيع السريع</button>
+      <button class="chip" id="dc-m-moved" onclick="setDcMode('moved')">اتحرك النهاردة</button>
+      <button class="chip" id="dc-m-all" onclick="setDcMode('all')">كل الأصناف</button>
+    </div>
+    <div class="note" id="dc-notice"></div>
+  </div>
+  <div class="card">
+    <h2>🔢 المتبقي بعد الجرد</h2>
+    <div id="dc-rows"></div>
+  </div>
+  <div class="card">
+    <h2>💰 الدرج</h2>
+    <div id="dc-summary"></div>
+    <label>الفعلي اللي عدّيته في الدرج (جنيه)</label>
+    <input id="dc-actual" type="number" inputmode="decimal" min="0" step="any" placeholder="0" oninput="renderDcSummary()">
+    <div id="dc-diff"></div>
+    <button class="btn green" onclick="saveDayCount()">✅ حفظ الجرد</button>
+    <div class="note">لو حفظت تاني في نفس اليوم، الجرد القديم بيتشال والجديد بيحل مكانه — مش بيتكرر.</div>
+  </div>
+</section>
+
 <nav>
   <button class="active" data-s="home" onclick="go('home')"><span class="ic">🏠</span>الرئيسية</button>
+  <button data-s="quick" onclick="go('quick')"><span class="ic">⚡</span>بيع سريع</button>
   <button data-s="items" onclick="go('items')"><span class="ic">📦</span>الأصناف</button>
-  <button data-s="sale" onclick="go('sale')"><span class="ic">🧾</span>بيع</button>
   <button data-s="expenses" onclick="go('expenses')"><span class="ic">💸</span>مصاريف</button>
   <button data-s="reports" onclick="go('reports')"><span class="ic">📊</span>تقارير</button>
+  <button data-s="count" onclick="go('count')"><span class="ic">📋</span>جرد</button>
 </nav>
 
 <div id="toast"></div>
@@ -269,7 +341,10 @@ let editItemId=null;
 
 function migrate(){
   if(!Array.isArray(db.cats))db.cats=DEFAULT_CATS.slice();
-  (db.items||[]).forEach(i=>{if(i.cat==null)i.cat='';if(i.brand==null)i.brand='';});
+  if(!Array.isArray(db.quick))db.quick=[];
+  if(!Array.isArray(db.daycounts))db.daycounts=[];
+  (db.items||[]).forEach(i=>{if(i.cat==null)i.cat='';if(i.brand==null)i.brand='';if(i.stock===undefined)i.stock=null;if(i.stock!==null)i.stock=+i.stock||0;});
+  (db.sales||[]).forEach(s=>{if(!s.src)s.src='manual';});
 }
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.items)db=d;}catch(e){}migrate();}
 function brandsUsed(){const s=[];db.items.forEach(i=>{if(i.brand&&s.indexOf(i.brand)<0)s.push(i.brand);});return s.sort();}
@@ -329,6 +404,8 @@ function go(s){
   if(s==='home')renderHome();
   if(s==='items'){fillItemFormCats();fillBrandInputs();renderCats();renderItems();}
   if(s==='sale'){renderSaleForm();renderSales();}
+  if(s==='quick'){if(!db.quick.length&&db.items.length){db.quick=suggestQuick();save();}renderQuick();}
+  if(s==='count')renderDayCount();
   if(s==='expenses')renderExpenses();
   if(s==='reports')renderReports();
   if(s==='pricelist')renderPriceList();
@@ -342,13 +419,15 @@ function saveItem(){
   const sell=+document.getElementById('it-sell').value||0;
   const cat=document.getElementById('it-cat').value;
   const brand=document.getElementById('it-brand').value.trim();
+  const stockRaw=document.getElementById('it-stock').value.trim();
+  const stock=stockRaw===''?null:r3(+stockRaw||0);
   if(!name){toast('اكتب اسم الصنف');return;}
   if(editItemId){
     const it=db.items.find(i=>i.id===editItemId);
-    if(it){it.name=name;it.buy=buy;it.sell=sell;it.cat=cat;it.brand=brand;}
+    if(it){it.name=name;it.buy=buy;it.sell=sell;it.cat=cat;it.brand=brand;it.stock=stock;}
     toast('تم تعديل الصنف');
   }else{
-    db.items.push({id:uid(),name,buy,sell,cat,brand});
+    db.items.push({id:uid(),name,buy,sell,cat,brand,stock});
     toast('تم حفظ الصنف');
   }
   save();resetItemForm();fillBrandInputs();renderItems();
@@ -360,6 +439,7 @@ function resetItemForm(){
   document.getElementById('it-sell').value='';
   document.getElementById('it-cat').value='';
   document.getElementById('it-brand').value='';
+  document.getElementById('it-stock').value='';
   document.getElementById('itemFormTitle').textContent='📦 إضافة صنف';
   document.getElementById('it-save').textContent='حفظ الصنف';
   document.getElementById('it-cancel').style.display='none';
@@ -373,6 +453,7 @@ function editItem(id){
   document.getElementById('it-sell').value=it.sell||'';
   document.getElementById('it-cat').value=it.cat||'';
   document.getElementById('it-brand').value=it.brand||'';
+  document.getElementById('it-stock').value=it.stock==null?'':it.stock;
   document.getElementById('itemFormTitle').textContent='✏️ تعديل صنف';
   document.getElementById('it-save').textContent='حفظ التعديل';
   document.getElementById('it-cancel').style.display='block';
@@ -390,7 +471,7 @@ function renderItems(){
   if(!list.length){el.innerHTML='<div class="empty">لا توجد أصناف بعد. أضف أول صنف من الفورم فوق.</div>';return;}
   el.innerHTML=list.map(i=>
     '<div class="list-item"><div class="info"><div class="name">'+esc(i.name)+'</div>'+
-    '<div class="sub">'+(i.cat?esc(i.cat)+' | ':'')+(i.brand?esc(i.brand)+' | ':'')+'شراء: '+fmt(i.buy)+' | بيع: '+fmt(i.sell)+' | ربح القطعة: '+fmt(i.sell-i.buy)+'</div></div>'+
+    '<div class="sub">'+(i.cat?esc(i.cat)+' | ':'')+(i.brand?esc(i.brand)+' | ':'')+'شراء: '+fmt(i.buy)+' | بيع: '+fmt(i.sell)+' | ربح القطعة: '+fmt(i.sell-i.buy)+(i.stock!=null?' | مخزون: '+fmt(i.stock):'')+'</div></div>'+
     '<button class="icon-btn" onclick="editItem(\''+i.id+'\')">✏️</button>'+
     '<button class="icon-btn del" onclick="delItem(\''+i.id+'\')">🗑️</button></div>').join('');
 }
@@ -420,13 +501,18 @@ function addSale(){
   const date=document.getElementById('s-date').value||todayStr();
   if(!it){toast('اختار الصنف');return;}
   if(qty<=0){toast('اكتب الكمية');return;}
-  db.sales.push({id:uid(),itemId:it.id,name:it.name,qty,price,buy:it.buy,cat:it.cat||'',brand:it.brand||'',date,ts:Date.now()});
+  db.sales.push({id:uid(),itemId:it.id,name:it.name,qty,price,buy:it.buy,cat:it.cat||'',brand:it.brand||'',date,ts:Date.now(),src:'manual'});
+  stockDelta(it,-qty);
   save();
   document.getElementById('s-qty').value=1;
   toast('تم تسجيل البيع ✓');
   renderSales();
 }
-function delSale(id){db.sales=db.sales.filter(s=>s.id!==id);save();renderSales();toast('تم حذف العملية');}
+function delSale(id){
+  const s=db.sales.find(x=>x.id===id);
+  if(s&&s.src!=='count'){const it=db.items.find(i=>i.id===s.itemId);if(it)stockDelta(it,+s.qty);}
+  db.sales=db.sales.filter(s=>s.id!==id);save();renderSales();toast('تم حذف العملية');
+}
 function renderSales(){
   const date=document.getElementById('s-date').value||todayStr();
   document.getElementById('salesDateLabel').textContent=date;
@@ -436,7 +522,7 @@ function renderSales(){
   let total=0;
   el.innerHTML=list.map(s=>{total+=s.qty*s.price;
     return '<div class="list-item"><div class="info"><div class="name">'+esc(s.name)+' × '+fmt(s.qty)+'</div>'+
-    '<div class="sub">'+fmt(s.qty*s.price)+' جنيه (ربح: '+fmt((s.price-s.buy)*s.qty)+')</div></div>'+
+    '<div class="sub">'+fmt(s.qty*s.price)+' جنيه (ربح: '+fmt((s.price-s.buy)*s.qty)+')'+(s.src==='count'?' • من الجرد':(s.src==='quick'?' • بيع سريع':''))+'</div></div>'+
     '<button class="icon-btn del" onclick="delSale(\''+s.id+'\')">🗑️</button></div>';}).join('');
   document.getElementById('salesTotalRow').style.display='flex';
   document.getElementById('salesTotal').textContent=fmt(total)+' جنيه';
@@ -592,6 +678,175 @@ function restoreNow(input){
     input.value='';
   };
   r.readAsText(f);
+}
+
+/* ---------- STOCK / QUICK SALE ---------- */
+function r3(n){return Math.round((+n||0)*1000)/1000;}
+function stockDelta(it,d){if(!it||it.stock==null)return;it.stock=r3(it.stock+d);}
+let quickEditOpen=false;
+function suggestQuick(){
+  const since=Date.now()-30*86400000;
+  const cnt={};
+  db.sales.forEach(s=>{if(s.ts>=since)cnt[s.itemId]=(cnt[s.itemId]||0)+(+s.qty||0);});
+  return db.items.slice().sort((a,b)=>(cnt[b.id]||0)-(cnt[a.id]||0)).slice(0,20).map(i=>i.id);
+}
+function renderQuick(){
+  const date=todayStr();
+  const todays=db.sales.filter(s=>s.date===date);
+  const total=todays.reduce((t,s)=>t+s.qty*s.price,0);
+  const qt=document.getElementById('q-total'),qc=document.getElementById('q-count');
+  if(qt)qt.textContent=fmt(total);
+  if(qc)qc.textContent=todays.length;
+  const items=db.quick.map(id=>db.items.find(i=>i.id===id)).filter(Boolean);
+  document.getElementById('q-hint').textContent=items.length?'':'مفيش أزرار لسه. دوس "اختيار أزرار الأصناف" واختار اللي بيتباع أكتر (لحد 20 زرار).';
+  document.getElementById('q-grid').innerHTML=items.map(it=>'<button class="qbtn" onclick="quickSale(\''+it.id+'\')"><span class="qn">'+esc(it.name)+'</span><span class="qp">'+fmt(it.sell||0)+' ج</span>'+(it.stock!=null?'<span class="qs">مخزون: '+fmt(it.stock)+'</span>':'')+'</button>').join('');
+  document.getElementById('q-chosen').textContent=db.quick.length;
+  document.getElementById('q-editcard').style.display=quickEditOpen?'block':'none';
+  document.getElementById('q-editbtn').textContent=quickEditOpen?'✖️ قفل اختيار الأزرار':'✏️ اختيار أزرار الأصناف';
+  if(quickEditOpen)renderQuickPick();
+}
+function renderQuickPick(){
+  const q=(document.getElementById('q-search').value||'').trim();
+  const el=document.getElementById('q-pick');
+  const list=db.items.filter(i=>!q||i.name.includes(q));
+  if(!list.length){el.innerHTML='<div class="empty">مفيش أصناف. ضيف أصنافك الأول من شاشة الأصناف.</div>';return;}
+  el.innerHTML=list.map(it=>'<label class="chk"><input type="checkbox" '+(db.quick.indexOf(it.id)>=0?'checked':'')+' onchange="toggleQuickItem(\''+it.id+'\',this.checked)"><span>'+esc(it.name)+'</span><span class="p">'+fmt(it.sell||0)+' ج</span></label>').join('');
+}
+function toggleQuickItem(id,on){
+  if(on){
+    if(db.quick.indexOf(id)<0){
+      if(db.quick.length>=20){toast('الحد الأقصى 20 زرار');renderQuickPick();return;}
+      db.quick.push(id);
+    }
+  } else db.quick=db.quick.filter(x=>x!==id);
+  save();document.getElementById('q-chosen').textContent=db.quick.length;renderQuick();
+}
+function toggleQuickEdit(){quickEditOpen=!quickEditOpen;renderQuick();}
+function quickSale(itemId){
+  const it=db.items.find(i=>i.id===itemId);if(!it)return;
+  db.sales.push({id:uid(),itemId:it.id,name:it.name,qty:1,price:it.sell||0,buy:it.buy,cat:it.cat||'',brand:it.brand||'',date:todayStr(),ts:Date.now(),src:'quick'});
+  stockDelta(it,-1);
+  save();
+  if(navigator.vibrate)try{navigator.vibrate(12);}catch(e){}
+  toast('✓ '+it.name+' — '+fmt(it.sell||0)+' ج');
+  renderQuick();
+}
+function undoLastSale(){
+  const list=db.sales.filter(x=>x.src!=='count').sort((a,b)=>b.ts-a.ts);
+  const s=list[0];
+  if(!s){toast('مفيش بيعة تترجع');return;}
+  if(s.date!==todayStr()){toast('آخر بيعة مش النهاردة');return;}
+  const it=db.items.find(i=>i.id===s.itemId);
+  if(it)stockDelta(it,+s.qty);
+  db.sales=db.sales.filter(x=>x.id!==s.id);
+  save();renderQuick();toast('تم التراجع عن: '+s.name);
+}
+
+/* ---------- DAY COUNT ---------- */
+let dcMode='quick';
+function setDcMode(m){dcMode=m;renderDayCount();}
+function existingCount(date){return (db.daycounts||[]).find(c=>c.date===date);}
+function dcItems(){
+  if(dcMode==='quick'){return db.quick.map(id=>db.items.find(i=>i.id===id)).filter(Boolean);}
+  if(dcMode==='moved'){
+    const t=todayStr();
+    const ids=[];db.sales.filter(s=>s.date===t).forEach(s=>{if(s.itemId&&ids.indexOf(s.itemId)<0)ids.push(s.itemId);});
+    return ids.map(id=>db.items.find(i=>i.id===id)).filter(Boolean);
+  }
+  return db.items.slice();
+}
+function renderDayCount(){
+  const date=todayStr();
+  ['quick','moved','all'].forEach(m=>{const b=document.getElementById('dc-m-'+m);if(b)b.className='chip'+(m===dcMode?' on':'');});
+  const prev=existingCount(date);
+  document.getElementById('dc-notice').textContent=prev?('فيه جرد محفوظ النهاردة الساعة '+new Date(prev.ts).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})+' — لو حفظت تاني هيستبدله.'):'';
+  const list=dcItems();
+  const el=document.getElementById('dc-rows');
+  if(!list.length){el.innerHTML='<div class="empty">مفيش أصناف في القائمة دي. جرّب "كل الأصناف"، أو ضيف أزرار بيع سريع.</div>';renderDcSummary();return;}
+  el.innerHTML=list.map(it=>{
+    const pv=prev?prev.lines.find(l=>l.itemId===it.id):null;
+    const val=pv?pv.counted:'';
+    return '<div class="dcrow"><div class="dn">'+esc(it.name)+
+      '<small>'+(it.stock==null?'مفيش مخزون مسجل — أول جرد':'متوقع: '+fmt(it.stock)+' قطعة × '+fmt(it.sell||0)+' ج')+'</small></div>'+
+      '<input class="dci" type="number" inputmode="decimal" min="0" step="any" data-id="'+it.id+'" value="'+(val===''?'':val)+'" placeholder="—" oninput="renderDcSummary()">'+
+      '<div class="dv" id="dv-'+it.id+'"></div></div>';
+  }).join('');
+  renderDcSummary();
+}
+function dcLines(){
+  const out=[];
+  document.querySelectorAll('#dc-rows input.dci').forEach(inp=>{
+    const it=db.items.find(i=>i.id===inp.dataset.id);if(!it)return;
+    const raw=(inp.value||'').trim();if(raw==='')return;
+    const counted=+raw||0;
+    const before=it.stock;
+    const soldQty=before==null?0:r3(before-counted);
+    out.push({itemId:it.id,name:it.name,before,counted,soldQty,sell:it.sell||0,value:soldQty>0?r3(soldQty*(it.sell||0)):0});
+  });
+  return out;
+}
+function renderDcSummary(){
+  const lines=dcLines();
+  lines.forEach(l=>{
+    const d=document.getElementById('dv-'+l.itemId);if(!d)return;
+    if(l.before==null)d.textContent=l.counted+' (بداية)';
+    else if(l.soldQty>0)d.textContent='- '+fmt(l.soldQty)+' = '+fmt(l.value)+' ج';
+    else if(l.soldQty<0)d.textContent='زيادة '+fmt(-l.soldQty);
+    else d.textContent='0';
+  });
+  const date=todayStr();
+  const rec=db.sales.filter(s=>s.date===date&&s.src!=='count').reduce((t,s)=>t+s.qty*s.price,0);
+  const derived=lines.reduce((t,l)=>t+l.value,0);
+  const exp=db.expenses.filter(e=>e.date===date).reduce((t,e)=>t+e.amount,0);
+  const total=rec+derived;
+  const afterExp=total-exp;
+  document.getElementById('dc-summary').innerHTML=
+    '<div class="total-row"><span>مبيعات مسجلة النهاردة</span><span>'+fmt(rec)+' ج</span></div>'+
+    '<div class="total-row"><span>مباع من فرق الجرد</span><span>'+fmt(derived)+' ج</span></div>'+
+    '<div class="total-row"><span>إجمالي المبيعات</span><span>'+fmt(total)+' ج</span></div>'+
+    '<div class="total-row"><span>مصاريف النهاردة</span><span>'+fmt(exp)+' ج</span></div>'+
+    '<div class="total-row" style="font-size:16px"><span>المتوقع في الدرج</span><span>'+fmt(afterExp)+' ج</span></div>';
+  const actRaw=(document.getElementById('dc-actual').value||'').trim();
+  const dEl=document.getElementById('dc-diff');
+  if(actRaw===''){dEl.innerHTML='';return;}
+  const act=+actRaw||0;
+  const diff=act-afterExp;
+  const ok=Math.abs(diff)<0.5;
+  dEl.innerHTML='<div class="total-row" style="color:'+(ok?'var(--green)':'var(--red)')+'"><span>'+(ok?'مطابق ✓':(diff<0?'عجز في الدرج':'زيادة في الدرج'))+'</span><span>'+fmt(Math.abs(diff))+' ج</span></div>';
+}
+function undoCountRecord(rec){
+  db.sales=db.sales.filter(s=>!(s.src==='count'&&s.countId===rec.id));
+  rec.lines.forEach(l=>{const it=db.items.find(i=>i.id===l.itemId);if(!it)return;it.stock=l.before==null?null:r3(l.before);});
+  db.daycounts=db.daycounts.filter(c=>c.id!==rec.id);
+}
+function saveDayCount(){
+  const date=todayStr();
+  const anyInput=[...document.querySelectorAll('#dc-rows input.dci')].some(i=>(i.value||'').trim()!=='');
+  if(!anyInput){toast('اكتب المتبقي لصنف واحد على الأقل');return;}
+  const old=existingCount(date);
+  if(old)undoCountRecord(old);
+  const lines=dcLines();
+  if(!lines.length){toast('اكتب المتبقي لصنف واحد على الأقل');return;}
+  const recId=uid();
+  const actRaw=(document.getElementById('dc-actual').value||'').trim();
+  const rec={id:recId,date,lines:[],actual:actRaw===''?null:(+actRaw||0),ts:Date.now()};
+  lines.forEach(l=>{
+    const it=db.items.find(i=>i.id===l.itemId);if(!it)return;
+    if(it.stock==null){
+      it.stock=r3(l.counted);
+      rec.lines.push({itemId:it.id,name:it.name,before:null,counted:l.counted,soldQty:0,sell:it.sell||0});
+      return;
+    }
+    if(l.soldQty>0){
+      db.sales.push({id:uid(),itemId:it.id,name:it.name,qty:l.soldQty,price:it.sell||0,buy:it.buy,cat:it.cat||'',brand:it.brand||'',date,ts:Date.now(),src:'count',countId:recId});
+    }
+    rec.lines.push({itemId:it.id,name:it.name,before:it.stock,counted:l.counted,soldQty:l.soldQty>0?l.soldQty:0,sell:it.sell||0});
+    it.stock=r3(l.counted);
+  });
+  db.daycounts.push(rec);
+  save();
+  toast('تم حفظ الجرد ✓ المباع اتضاف للمبيعات');
+  renderDayCount();renderHome();
 }
 
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
